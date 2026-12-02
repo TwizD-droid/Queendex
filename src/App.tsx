@@ -1,4 +1,4 @@
-﻿import { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { AlgorithmId } from './algorithms/types';
 import { Navbar, NavPage } from './components/Navbar';

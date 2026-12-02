@@ -1,4 +1,4 @@
-# QUEENDEX — Intelligent 8 Queens Problem Solver
+# QUEENDEX â€” Intelligent 8 Queens Problem Solver
 
 An interactive, client-side Artificial Intelligence workbench for modeling, solving, and visualizing the **8 Queens Problem** using **Constraint Satisfaction (CSP)**, **Depth-First Backtracking**, and **Local Search (Min-Conflicts / Hill Climbing)**.
 
@@ -18,8 +18,8 @@ The 8 Queens Problem requires placing eight chess queens on an $8 \times 8$ ches
 
 ## Key Features
 
-- **Interactive 8×8 Chessboard (`Problem Solver`):**
-  - **Place / Remove** and **Inspect Attacks** modes with algebraic coordinates (`A`–`H`, `8`–`1`).
+- **Interactive 8Ã—8 Chessboard (`Problem Solver`):**
+  - **Place / Remove** and **Inspect Attacks** modes with algebraic coordinates (`A`â€“`H`, `8`â€“`1`).
   - **Safety Heatmap** displaying per-square threat counts (`0 = Safe`, `1 = Caution`, `2+ = High conflict`) and attack dots.
   - Real-time conflict highlighting with red dashed attack lines and `Attacking Pairs` counter $h(n)$.
 - **Three AI Solvers:**
@@ -42,7 +42,7 @@ The 8 Queens Problem requires placing eight chess queens on an $8 \times 8$ ches
 ## Screenshots
 
 ### Interactive Board & Conflict Detection
-| Empty Board (`Problem Solver`) | Single Queen (`A8` · 21 Attacked Squares) |
+| Empty Board (`Problem Solver`) | Single Queen (`A8` Â· 21 Attacked Squares) |
 | :---: | :---: |
 | ![Empty Chessboard](screenshots/02_Problem_Solver_Empty_Board.png) | ![Queen Placement A8](screenshots/03_Queen_Placement_A8.png) |
 
@@ -107,10 +107,10 @@ bun run dev
 ```
 
 Available scripts in `package.json`:
-- `bun run dev` — Start the Vite dev server on port `3000`
-- `bun run build` — Build for production
-- `bun run preview` — Preview the production build locally
-- `bun run lint` — Type-check with `tsc --noEmit`
+- `bun run dev` â€” Start the Vite dev server on port `3000`
+- `bun run build` â€” Build for production
+- `bun run preview` â€” Preview the production build locally
+- `bun run lint` â€” Type-check with `tsc --noEmit`
 
 ---
 
@@ -118,16 +118,16 @@ Available scripts in `package.json`:
 
 ```text
 Queendex/
-├── public/assets/aistudio/
-├── screenshots/          # App screenshots referenced in README
-├── src/
-│   └── App.tsx
-├── index.html
-├── metadata.json
-├── package.json
-├── tsconfig.json
-├── vite.config.ts
-└── README.md
+â”œâ”€â”€ public/assets/aistudio/
+â”œâ”€â”€ screenshots/          # App screenshots referenced in README
+â”œâ”€â”€ src/
+â”‚   â””â”€â”€ App.tsx
+â”œâ”€â”€ index.html
+â”œâ”€â”€ metadata.json
+â”œâ”€â”€ package.json
+â”œâ”€â”€ tsconfig.json
+â”œâ”€â”€ vite.config.ts
+â””â”€â”€ README.md
 ```
 
 ---

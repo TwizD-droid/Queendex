@@ -1,4 +1,4 @@
-﻿{
+{
   "name": "QUEENDEX â€” Intelligent 8 Queens Problem Solver",
   "description": "An interactive educational AI laboratory demonstrating Constraint Satisfaction Problems (CSP), Backtracking Search, and Local Search (Hill Climbing) through the classic 8 Queens Problem.",
   "requestFramePermissions": [],
