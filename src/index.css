@@ -1,0 +1,108 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-display: "Outfit", "Plus Jakarta Sans", system-ui, sans-serif;
+  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-mono: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+
+  --color-canvas: #F5F5F0;
+  --color-ink: #262421;
+  --color-muted: #6B6963;
+  --color-green-accent: #5D823D;
+  --color-board-light: #EEEED2;
+  --color-board-dark: #769656;
+  --color-highlight-move: #BACA2B;
+  --color-coral: #CA4B43;
+}
+
+:root {
+  --bg-canvas: #F5F5F0;
+  --bg-surface: #FFFFFF;
+  --bg-subtle: #F5F5F0;
+  --text-primary: #262421;
+  --text-muted: #6B6963;
+  --border-hairline: #E0DFD5;
+  --chart-grid: #E0DFD5;
+  --chart-tick: #6B6963;
+}
+
+.dark {
+  --bg-canvas: #262522;
+  --bg-surface: #302E2B;
+  --bg-subtle: #21201D;
+  --text-primary: #F5F5F0;
+  --text-muted: #A8A59E;
+  --border-hairline: #45433E;
+  --chart-grid: #45433E;
+  --chart-tick: #A8A59E;
+}
+
+@layer base {
+  html {
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    font-family: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+    scroll-behavior: smooth;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  h1, h2, h3, .font-editorial {
+    font-family: "Outfit", "Plus Jakarta Sans", system-ui, sans-serif;
+    letter-spacing: -0.02em;
+  }
+
+  code, pre, .font-mono {
+    font-family: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+    font-variant-numeric: tabular-nums;
+  }
+
+  :focus-visible {
+    outline: 2px solid #769656;
+    outline-offset: 2px;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.text-balance {
+  text-wrap: balance;
+}
+
+/* Global tactile button hover pop & smooth click feedback */
+button:not(:disabled):not([data-board-square="true"]) {
+  transition:
+    transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    color 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+
+button:not(:disabled):not([data-board-square="true"]):hover {
+  transform: translateY(-2px) scale(1.03);
+  box-shadow: 0 6px 16px -4px rgba(0, 0, 0, 0.16);
+}
+
+.dark button:not(:disabled):not([data-board-square="true"]):hover {
+  box-shadow: 0 8px 20px -4px rgba(0, 0, 0, 0.42);
+}
+
+button:not(:disabled):not([data-board-square="true"]):active {
+  transform: translateY(0px) scale(0.97);
+  box-shadow: 0 2px 6px -2px rgba(0, 0, 0, 0.14);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
