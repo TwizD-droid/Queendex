@@ -1,4 +1,4 @@
-# QUEENDEX â€” Intelligent 8 Queens Problem Solver
+# QUEENDEX : Intelligent 8 Queens Problem Solver
 
 An interactive, client-side Artificial Intelligence workbench for modeling, solving, and visualizing the **8 Queens Problem** using **Constraint Satisfaction (CSP)**, **Depth-First Backtracking**, and **Local Search (Min-Conflicts / Hill Climbing)**.
 
