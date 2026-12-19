@@ -79,7 +79,6 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
   const { isWood } = useTheme();
   const [hoveredCell, setHoveredCell] = useState<{ col: number; row: number } | null>(null);
   const [glides, setGlides] = useState<GlideAnimation[]>([]);
-  const [popInKeys, setPopInKeys] = useState<Set<string>>(new Set());
   const [dragState, setDragState] = useState<DragState | null>(null);
   const [reducedMotion, setReducedMotion] = useState(false);
 
@@ -199,19 +198,15 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
     if (!isWood || reducedMotion) {
       prevPositionsRef.current = nextMap;
       if (glides.length > 0) setGlides([]);
-      if (popInKeys.size > 0) setPopInKeys(new Set());
       return;
     }
 
     const newGlides: GlideAnimation[] = [];
-    const newPopIns: string[] = [];
 
     for (const q of keyedQueens) {
       const oldPos = prev.get(q.stableKey);
       const destKey = `${q.col},${q.row}`;
-      if (!oldPos) {
-        newPopIns.push(q.stableKey);
-      } else if (oldPos.col !== q.col || oldPos.row !== q.row) {
+      if (oldPos && (oldPos.col !== q.col || oldPos.row !== q.row)) {
         // Skip glide if this queen was just dragged by the user
         const wasDragged =
           dragStateRef.current &&
@@ -234,22 +229,6 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
     }
 
     prevPositionsRef.current = nextMap;
-
-    if (newPopIns.length > 0) {
-      setPopInKeys((curr) => {
-        const merged = new Set(curr);
-        for (const k of newPopIns) merged.add(k);
-        return merged;
-      });
-      const t = window.setTimeout(() => {
-        setPopInKeys((curr) => {
-          const updated = new Set(curr);
-          for (const k of newPopIns) updated.delete(k);
-          return updated;
-        });
-      }, WOOD_GLIDE_MS + 40);
-      glideTimersRef.current.push(t);
-    }
 
     if (newGlides.length > 0) {
       const ids = new Set(newGlides.map((g) => g.id));
@@ -557,7 +536,7 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
                     queen ? ', contains queen' : ''
                   }${isConflicting ? ', in conflict' : ''}${ariaSafety}`}
                   data-board-square="true"
-                  className={`relative flex items-center justify-center w-full h-full transition-all duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+                  className={`relative flex items-center justify-center w-full h-full transition-[filter] duration-150 ${
                     isWood ? 'bg-transparent' : isDark ? 'bg-[#769656]' : 'bg-[#EEEED2]'
                   } ${squareCursor} ${
                     interactive
@@ -811,20 +790,26 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
                   dragState.from.col === q.col &&
                   dragState.from.row === q.row;
                 const isHidden = hiddenDestKeys.has(destKey) || isDraggedOrigin;
-                const shouldPopIn = popInKeys.has(q.stableKey) && !reducedMotion;
                 const queenVisualState = getQueenVisualState(q);
 
                 return (
                   <div
                     key={q.stableKey}
-                    className={`absolute top-0 left-0 w-[12.5%] h-[12.5%] flex items-center justify-center ${
+                    className={`absolute top-0 left-0 w-[12.5%] h-[12.5%] ${
                       isHidden ? 'opacity-0' : ''
-                    } ${shouldPopIn && !isHidden ? 'wood-queen-pop-in' : ''}`}
+                    }`}
                     style={{
                       transform: `translate3d(${q.col * 100}%, ${(7 - q.row) * 100}%, 0)`,
                     }}
                   >
-                    <QueenPiece state={queenVisualState} sizeClass="w-[88%] h-[88%]" />
+                    {/* Inner wrapper runs scale+fade pop-in cleanly on mount without overriding outer translate3d */}
+                    <div
+                      className={`w-full h-full flex items-center justify-center ${
+                        !reducedMotion ? 'wood-queen-pop-in' : ''
+                      }`}
+                    >
+                      <QueenPiece state={queenVisualState} sizeClass="w-[88%] h-[88%]" />
+                    </div>
                   </div>
                 );
               })}

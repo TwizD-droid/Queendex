@@ -111,18 +111,19 @@ body.is-dragging-piece * {
    Classic Wood queen pop-in animation
    ============================================================================ */
 @keyframes wood-queen-pop-in {
-  from {
+  0% {
     opacity: 0;
-    transform: scale(0.72);
+    transform: translateZ(0) scale(0.72);
   }
-  to {
+  100% {
     opacity: 1;
-    transform: scale(1);
+    transform: translateZ(0) scale(1);
   }
 }
 
 .wood-queen-pop-in {
-  animation: wood-queen-pop-in 220ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: wood-queen-pop-in 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform, opacity;
 }
 
 /* ============================================================================

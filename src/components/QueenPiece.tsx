@@ -36,9 +36,10 @@ export const QueenPiece: React.FC<QueenPieceProps> = ({
       src={`/assets/pieces/${pieceColor}q.png`}
       alt=""
       draggable={false}
+      decoding="sync"
       aria-hidden="true"
       className={`${sizeClass} object-contain select-none pointer-events-none`}
-      style={{ filter: `${shadow}${ringGlow}` }}
+      style={{ filter: `${shadow}${ringGlow}`, transform: 'translateZ(0)' }}
     />
   );
 };
