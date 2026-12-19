@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowRight, BookOpen, CheckCircle2, Compass, Layers, RefreshCw } from 'lucide-react';
+import { ArrowRight, CheckCircle2, Compass, Layers, RefreshCw } from 'lucide-react';
 import { AlgorithmId, QueenPos } from '../algorithms/types';
 import { countAttackingPairs } from '../algorithms/chessUtils';
 import { ChessBoard } from '../components/ChessBoard';
@@ -264,9 +264,41 @@ export const HomeView: React.FC<HomeViewProps> = ({ onNavigate, onSelectAlgorith
               <button
                 type="button"
                 onClick={scrollToProblem}
-                className="inline-flex items-center gap-2 px-5 py-3 text-sm font-medium rounded-md border border-[#DCDCD0] dark:border-[#4E4B45] bg-white dark:bg-[#302E2B] text-[#262421] dark:text-[#F5F5F0] hover:bg-[#EEEED2] dark:hover:bg-[#3C3A35]/60 dark:hover:bg-[#3C3A35] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                className="book-flip-trigger inline-flex items-center gap-2 px-5 py-3 text-sm font-medium rounded-md border border-[#DCDCD0] dark:border-[#4E4B45] bg-white dark:bg-[#302E2B] text-[#262421] dark:text-[#F5F5F0] hover:bg-[#EEEED2] dark:hover:bg-[#3C3A35]/60 dark:hover:bg-[#3C3A35] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
-                <BookOpen className="w-4 h-4 text-[#6B6963] dark:text-[#A8A59E]" />
+                <span
+                  className="book-flip-stage relative inline-block w-4 h-4 text-[#6B6963] dark:text-[#A8A59E] shrink-0"
+                  aria-hidden="true"
+                >
+                  {/* Base open book */}
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    className="w-4 h-4"
+                  >
+                    <path d="M12 7v14" />
+                    <path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z" />
+                  </svg>
+                  {/* Staggered 3D flipping pages anchored at center spine */}
+                  {[1, 2, 3].map((n) => (
+                    <svg
+                      key={n}
+                      viewBox="0 0 24 24"
+                      fill="var(--bg-surface, #302E2B)"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      className={`book-flip-page book-flip-page-${n} absolute inset-0 w-4 h-4 pointer-events-none`}
+                    >
+                      <path d="M12 7a4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3Z" />
+                    </svg>
+                  ))}
+                </span>
                 <span>Understand the Problem</span>
               </button>
             </div>

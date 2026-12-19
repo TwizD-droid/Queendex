@@ -73,7 +73,7 @@
 }
 
 /* Global tactile button hover pop & smooth click feedback */
-button:not(:disabled):not([data-board-square="true"]) {
+button:not(:disabled):not([data-board-square="true"]):not([data-underline-link="true"]) {
   transition:
     transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
     box-shadow 220ms cubic-bezier(0.22, 1, 0.36, 1),
@@ -84,18 +84,237 @@ button:not(:disabled):not([data-board-square="true"]) {
   will-change: transform;
 }
 
-button:not(:disabled):not([data-board-square="true"]):hover {
+button:not(:disabled):not([data-board-square="true"]):not([data-underline-link="true"]):hover {
   transform: translateY(-2px) scale(1.03);
   box-shadow: 0 6px 16px -4px rgba(0, 0, 0, 0.16);
 }
 
-.dark button:not(:disabled):not([data-board-square="true"]):hover {
+.dark button:not(:disabled):not([data-board-square="true"]):not([data-underline-link="true"]):hover {
   box-shadow: 0 8px 20px -4px rgba(0, 0, 0, 0.42);
 }
 
-button:not(:disabled):not([data-board-square="true"]):active {
+button:not(:disabled):not([data-board-square="true"]):not([data-underline-link="true"]):active {
   transform: translateY(0px) scale(0.97);
   box-shadow: 0 2px 6px -2px rgba(0, 0, 0, 0.14);
+}
+
+/* ============================================================================
+   Global dragging cursor (prevents flicker across squares and chrome)
+   ============================================================================ */
+body.is-dragging-piece,
+body.is-dragging-piece * {
+  cursor: grabbing !important;
+  user-select: none !important;
+}
+
+/* ============================================================================
+   Classic Wood queen pop-in animation
+   ============================================================================ */
+@keyframes wood-queen-pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.72);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.wood-queen-pop-in {
+  animation: wood-queen-pop-in 220ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* ============================================================================
+   Hero Book Page-Flip Animation on Hover
+   ============================================================================ */
+@keyframes book-page-flip {
+  0% {
+    transform: rotateY(0deg);
+    opacity: 0;
+  }
+  12% {
+    opacity: 1;
+  }
+  84% {
+    opacity: 1;
+  }
+  100% {
+    transform: rotateY(-176deg);
+    opacity: 0;
+  }
+}
+
+.book-flip-stage {
+  perspective: 42px;
+  transform-style: preserve-3d;
+}
+
+.book-flip-page {
+  transform-origin: 50% 50%;
+  opacity: 0;
+  backface-visibility: visible;
+  will-change: transform, opacity;
+}
+
+.book-flip-trigger:hover .book-flip-page-1 {
+  animation: book-page-flip 0.72s cubic-bezier(0.45, 0.05, 0.3, 1) 0ms forwards;
+}
+
+.book-flip-trigger:hover .book-flip-page-2 {
+  animation: book-page-flip 0.72s cubic-bezier(0.45, 0.05, 0.3, 1) 180ms forwards;
+}
+
+.book-flip-trigger:hover .book-flip-page-3 {
+  animation: book-page-flip 0.72s cubic-bezier(0.45, 0.05, 0.3, 1) 360ms forwards;
+}
+
+/* ============================================================================
+   Classic Wood Theme Overrides (only active when html.theme-wood is present)
+   ============================================================================ */
+html.theme-wood {
+  --bg-canvas: #302e2b;
+  --bg-surface: #262421;
+  --bg-subtle: #262421;
+  --text-primary: #ece8e1;
+  --text-muted: #aba59b;
+  --border-hairline: #3d3934;
+  --chart-grid: #3d3934;
+  --chart-tick: #aba59b;
+  --accent-wood: #d8bb8a;
+  font-family: "DM Sans", system-ui, -apple-system, sans-serif;
+}
+
+html.theme-wood body,
+html.theme-wood h1,
+html.theme-wood h2,
+html.theme-wood h3,
+html.theme-wood .font-editorial,
+html.theme-wood code,
+html.theme-wood pre,
+html.theme-wood .font-mono {
+  font-family: "DM Sans", system-ui, -apple-system, sans-serif;
+}
+
+html.theme-wood :focus-visible {
+  outline: 2px solid #d8bb8a;
+  outline-offset: 2px;
+}
+
+/* Page canvas background (#302e2b) */
+html.theme-wood .bg-\[\#262522\] {
+  background-color: #302e2b;
+}
+html.theme-wood .bg-\[\#262522\]\/95 {
+  background-color: rgba(38, 36, 33, 0.96);
+}
+html.theme-wood .dark\:bg-\[\#262522\] {
+  background-color: #302e2b;
+}
+
+/* Side panel / controls surface (#262421) */
+html.theme-wood .bg-\[\#302E2B\],
+html.theme-wood .bg-\[\#21201D\],
+html.theme-wood .dark\:bg-\[\#302E2B\],
+html.theme-wood .dark\:bg-\[\#21201D\] {
+  background-color: #262421;
+}
+
+html.theme-wood .bg-\[\#3C3A35\],
+html.theme-wood .dark\:bg-\[\#3C3A35\] {
+  background-color: #35322d;
+}
+html.theme-wood .hover\:bg-\[\#302E2B\]:hover,
+html.theme-wood .hover\:bg-\[\#3C3A35\]:hover,
+html.theme-wood .dark\:hover\:bg-\[\#3C3A35\]:hover,
+html.theme-wood .dark\:hover\:bg-\[\#3C3A35\]\/60:hover {
+  background-color: #35322d;
+}
+
+/* Borders (#3d3934) */
+html.theme-wood .border-\[\#45433E\],
+html.theme-wood .border-\[\#4E4B45\],
+html.theme-wood .dark\:border-\[\#45433E\],
+html.theme-wood .dark\:border-\[\#4E4B45\] {
+  border-color: #3d3934;
+}
+html.theme-wood .border-\[\#45433E\]\/80 {
+  border-color: rgba(61, 57, 52, 0.8);
+}
+
+/* Primary & Muted Text (#ece8e1 / #aba59b) */
+html.theme-wood .text-\[\#F5F5F0\],
+html.theme-wood .dark\:text-\[\#F5F5F0\] {
+  color: #ece8e1;
+}
+html.theme-wood .hover\:text-\[\#F5F5F0\]:hover {
+  color: #ece8e1;
+}
+html.theme-wood .text-\[\#A8A59E\],
+html.theme-wood .dark\:text-\[\#A8A59E\] {
+  color: #aba59b;
+}
+
+/* Accent Highlight (#d8bb8a) */
+html.theme-wood .text-\[\#98C36E\],
+html.theme-wood .dark\:text-\[\#98C36E\],
+html.theme-wood .text-\[\#5D823D\],
+html.theme-wood .dark\:text-\[\#C5E3A5\],
+html.theme-wood .text-\[\#C5E3A5\] {
+  color: #d8bb8a;
+}
+
+html.theme-wood .bg-\[\#98C36E\] {
+  background-color: #d8bb8a;
+}
+
+html.theme-wood .bg-\[\#5D823D\],
+html.theme-wood .dark\:bg-\[\#5D823D\] {
+  background-color: #d8bb8a;
+  color: #262421;
+}
+html.theme-wood .bg-\[\#5D823D\]:hover,
+html.theme-wood .hover\:bg-\[\#4A6B2F\]:hover {
+  background-color: #c8a872;
+  color: #262421;
+}
+html.theme-wood .bg-\[\#5D823D\] .text-\[\#F5F5F0\],
+html.theme-wood .bg-\[\#5D823D\].text-\[\#F5F5F0\] {
+  color: #262421;
+}
+
+html.theme-wood .bg-\[\#5D823D\]\/10,
+html.theme-wood .dark\:bg-\[\#5D823D\]\/15,
+html.theme-wood .bg-\[\#5D823D\]\/15 {
+  background-color: rgba(216, 187, 138, 0.14);
+}
+html.theme-wood .border-\[\#769656\],
+html.theme-wood .border-\[\#5D823D\],
+html.theme-wood .dark\:border-\[\#769656\] {
+  border-color: #d8bb8a;
+}
+html.theme-wood .hover\:border-\[\#769656\]\/60:hover {
+  border-color: rgba(216, 187, 138, 0.6);
+}
+html.theme-wood .ring-\[\#5D823D\],
+html.theme-wood .ring-\[\#98C36E\] {
+  --tw-ring-color: #d8bb8a;
+}
+html.theme-wood .bg-\[\#769656\] {
+  background-color: #9f754b;
+}
+html.theme-wood .bg-\[\#EEEED2\]:not(.dark\:bg-\[\#21201D\]) {
+  background-color: #d4b887;
+}
+html.theme-wood .accent-\[\#769656\] {
+  accent-color: #d8bb8a;
+}
+
+/* Wood coordinate sizing using container query units */
+.wood-coord-text {
+  font-size: 2.35cqi;
+  line-height: 1;
+  font-weight: 600;
 }
 
 @media (prefers-reduced-motion: reduce) {

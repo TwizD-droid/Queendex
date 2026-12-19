@@ -88,41 +88,30 @@ export default function App() {
       <footer className="border-t border-[#45433E] bg-[#262522] mt-auto">
         <div className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 py-6 flex items-center justify-center text-xs text-[#A8A59E]">
           <div className="flex flex-wrap items-center justify-center gap-5">
-            <button
-              type="button"
-              onClick={() => handleNavigate('solver')}
-              className="px-2.5 py-1 rounded-lg hover:text-[#F5F5F0] transition-colors cursor-pointer"
-            >
-              Problem Solver
-            </button>
-            <button
-              type="button"
-              onClick={() => handleNavigate('algorithms')}
-              className="px-2.5 py-1 rounded-lg hover:text-[#F5F5F0] transition-colors cursor-pointer"
-            >
-              Algorithms
-            </button>
-            <button
-              type="button"
-              onClick={() => handleNavigate('comparison')}
-              className="px-2.5 py-1 rounded-lg hover:text-[#F5F5F0] transition-colors cursor-pointer"
-            >
-              Comparison
-            </button>
-            <button
-              type="button"
-              onClick={() => handleNavigate('learn')}
-              className="px-2.5 py-1 rounded-lg hover:text-[#F5F5F0] transition-colors cursor-pointer"
-            >
-              Learn
-            </button>
-            <button
-              type="button"
-              onClick={() => handleNavigate('challenge')}
-              className="px-2.5 py-1 rounded-lg hover:text-[#F5F5F0] transition-colors cursor-pointer"
-            >
-              Challenge Mode
-            </button>
+            {(
+              [
+                { id: 'solver', label: 'Problem Solver' },
+                { id: 'algorithms', label: 'Algorithms' },
+                { id: 'comparison', label: 'Comparison' },
+                { id: 'learn', label: 'Learn' },
+                { id: 'challenge', label: 'Challenge Mode' },
+              ] as { id: NavPage; label: string }[]
+            ).map((item) => {
+              const isActive = activePage === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  data-underline-link="true"
+                  onClick={() => handleNavigate(item.id)}
+                  className={`px-1 py-1 underline-offset-4 decoration-1 transition-colors cursor-pointer hover:text-[#F5F5F0] hover:underline active:text-[#F5F5F0] active:underline ${
+                    isActive ? 'text-[#F5F5F0] underline' : ''
+                  }`}
+                >
+                  {item.label}
+                </button>
+              );
+            })}
           </div>
         </div>
       </footer>

@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   FILES,
@@ -11,6 +11,7 @@ import {
   getConflictingKeys,
 } from '../algorithms/chessUtils';
 import { CellHighlight, QueenPos } from '../algorithms/types';
+import { useTheme } from '../context/ThemeContext';
 import { QueenPiece, QueenVisualState } from './QueenPiece';
 
 interface ChessBoardProps {
@@ -19,6 +20,7 @@ interface ChessBoardProps {
   selectedQueen?: QueenPos | null;
   onSquareClick?: (col: number, row: number) => void;
   onQueenSelect?: (queen: QueenPos | null) => void;
+  onQueenMove?: (from: QueenPos, to: QueenPos) => void;
   onSquareHover?: (info: SquareSafetyInfo | null) => void;
   showAttackLines?: boolean;
   showSelectedAttacks?: boolean;
@@ -31,12 +33,38 @@ interface ChessBoardProps {
   label?: string;
 }
 
+interface GlideAnimation {
+  id: number;
+  stableKey: string;
+  destKey: string;
+  fromCol: number;
+  fromRow: number;
+  toCol: number;
+  toRow: number;
+  started: boolean;
+  state: QueenVisualState;
+}
+
+interface DragState {
+  stableKey: string;
+  from: QueenPos;
+  startX: number;
+  startY: number;
+  currentX: number;
+  currentY: number;
+  active: boolean;
+}
+
+const WOOD_EASE = 'cubic-bezier(0.22, 1, 0.36, 1)';
+const WOOD_GLIDE_MS = 220;
+
 export const ChessBoard: React.FC<ChessBoardProps> = ({
   queens,
   highlights = [],
   selectedQueen = null,
   onSquareClick,
   onQueenSelect,
+  onQueenMove,
   onSquareHover,
   showAttackLines = true,
   showSelectedAttacks = true,
@@ -48,7 +76,29 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
   stepDurationMs = 200,
   label = 'Interactive 8 by 8 chessboard',
 }) => {
+  const { isWood } = useTheme();
   const [hoveredCell, setHoveredCell] = useState<{ col: number; row: number } | null>(null);
+  const [glides, setGlides] = useState<GlideAnimation[]>([]);
+  const [popInKeys, setPopInKeys] = useState<Set<string>>(new Set());
+  const [dragState, setDragState] = useState<DragState | null>(null);
+  const [reducedMotion, setReducedMotion] = useState(false);
+
+  const boardRef = useRef<HTMLDivElement | null>(null);
+  const prevPositionsRef = useRef<Map<string, QueenPos>>(new Map());
+  const glideIdRef = useRef(0);
+  const glideTimersRef = useRef<number[]>([]);
+  const suppressClickRef = useRef(false);
+  const dragStateRef = useRef<DragState | null>(null);
+  const onQueenMoveRef = useRef(onQueenMove);
+  onQueenMoveRef.current = onQueenMove;
+
+  useEffect(() => {
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    setReducedMotion(mq.matches);
+    const handler = (e: MediaQueryListEvent) => setReducedMotion(e.matches);
+    mq.addEventListener('change', handler);
+    return () => mq.removeEventListener('change', handler);
+  }, []);
 
   const queenMap = useMemo(() => {
     const map = new Map<string, QueenPos>();
@@ -111,6 +161,200 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
     return heatmapMap.get(`${hoveredCell.col},${hoveredCell.row}`) ?? null;
   }, [showSafetyHeatmap, hoveredCell, heatmapMap]);
 
+  const getQueenVisualState = useCallback(
+    (q: QueenPos): QueenVisualState => {
+      const key = `${q.col},${q.row}`;
+      const hType = highlightMap.get(key);
+      const isConflicting = showConflictHighlights && conflictingKeys.has(key);
+      const isSelected =
+        selectedQueen !== null &&
+        selectedQueen.col === q.col &&
+        selectedQueen.row === q.row;
+
+      if (isConflicting || hType === 'conflict') {
+        return 'conflict';
+      }
+      if (isSelected) {
+        return 'selected';
+      }
+      if (hType === 'exploring') {
+        return 'exploring';
+      }
+      if (hType === 'safe' || (queens.length === 8 && conflictingKeys.size === 0)) {
+        return 'safe';
+      }
+      return 'default';
+    },
+    [conflictingKeys, highlightMap, queens.length, selectedQueen, showConflictHighlights]
+  );
+
+  // Detect queen moves & placements in Classic Wood theme and trigger double-rAF glides / pop-ins
+  useEffect(() => {
+    const prev = prevPositionsRef.current;
+    const nextMap = new Map<string, QueenPos>();
+    for (const q of keyedQueens) {
+      nextMap.set(q.stableKey, { col: q.col, row: q.row });
+    }
+
+    if (!isWood || reducedMotion) {
+      prevPositionsRef.current = nextMap;
+      if (glides.length > 0) setGlides([]);
+      if (popInKeys.size > 0) setPopInKeys(new Set());
+      return;
+    }
+
+    const newGlides: GlideAnimation[] = [];
+    const newPopIns: string[] = [];
+
+    for (const q of keyedQueens) {
+      const oldPos = prev.get(q.stableKey);
+      const destKey = `${q.col},${q.row}`;
+      if (!oldPos) {
+        newPopIns.push(q.stableKey);
+      } else if (oldPos.col !== q.col || oldPos.row !== q.row) {
+        // Skip glide if this queen was just dragged by the user
+        const wasDragged =
+          dragStateRef.current &&
+          dragStateRef.current.from.col === oldPos.col &&
+          dragStateRef.current.from.row === oldPos.row;
+        if (!wasDragged) {
+          newGlides.push({
+            id: ++glideIdRef.current,
+            stableKey: q.stableKey,
+            destKey,
+            fromCol: oldPos.col,
+            fromRow: oldPos.row,
+            toCol: q.col,
+            toRow: q.row,
+            started: false,
+            state: getQueenVisualState(q),
+          });
+        }
+      }
+    }
+
+    prevPositionsRef.current = nextMap;
+
+    if (newPopIns.length > 0) {
+      setPopInKeys((curr) => {
+        const merged = new Set(curr);
+        for (const k of newPopIns) merged.add(k);
+        return merged;
+      });
+      const t = window.setTimeout(() => {
+        setPopInKeys((curr) => {
+          const updated = new Set(curr);
+          for (const k of newPopIns) updated.delete(k);
+          return updated;
+        });
+      }, WOOD_GLIDE_MS + 40);
+      glideTimersRef.current.push(t);
+    }
+
+    if (newGlides.length > 0) {
+      const ids = new Set(newGlides.map((g) => g.id));
+      setGlides((curr) => [...curr, ...newGlides]);
+
+      // Trigger GPU transform transition inside a double requestAnimationFrame
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          setGlides((curr) =>
+            curr.map((g) => (ids.has(g.id) ? { ...g, started: true } : g))
+          );
+        });
+      });
+
+      const cleanupTimer = window.setTimeout(() => {
+        setGlides((curr) => curr.filter((g) => !ids.has(g.id)));
+      }, WOOD_GLIDE_MS + 50);
+      glideTimersRef.current.push(cleanupTimer);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [keyedQueens, isWood, reducedMotion]);
+
+  // Clear timers & body drag class on unmount
+  useEffect(() => {
+    return () => {
+      for (const t of glideTimersRef.current) window.clearTimeout(t);
+      document.body.classList.remove('is-dragging-piece');
+    };
+  }, []);
+
+  // Global pointer tracking for smooth drag-and-drop with persistent grabbing cursor
+  useEffect(() => {
+    if (!dragState) return;
+
+    const handlePointerMove = (e: PointerEvent) => {
+      const curr = dragStateRef.current;
+      if (!curr) return;
+      const dist = Math.hypot(e.clientX - curr.startX, e.clientY - curr.startY);
+      const becameActive = curr.active || dist > 5;
+      if (becameActive && !curr.active) {
+        document.body.classList.add('is-dragging-piece');
+      }
+      const next: DragState = {
+        ...curr,
+        currentX: e.clientX,
+        currentY: e.clientY,
+        active: becameActive,
+      };
+      dragStateRef.current = next;
+      setDragState(next);
+    };
+
+    const handlePointerUp = (e: PointerEvent) => {
+      const curr = dragStateRef.current;
+      document.body.classList.remove('is-dragging-piece');
+      dragStateRef.current = null;
+      setDragState(null);
+
+      if (!curr || !curr.active) return;
+
+      suppressClickRef.current = true;
+      window.setTimeout(() => {
+        suppressClickRef.current = false;
+      }, 60);
+
+      const boardEl = boardRef.current;
+      if (!boardEl || !onQueenMoveRef.current) return;
+      const rect = boardEl.getBoundingClientRect();
+      const relX = e.clientX - rect.left;
+      const relY = e.clientY - rect.top;
+      if (relX < 0 || relY < 0 || relX > rect.width || relY > rect.height) return;
+
+      const dropCol = Math.max(0, Math.min(7, Math.floor((relX / rect.width) * 8)));
+      const dropRowTop = Math.max(0, Math.min(7, Math.floor((relY / rect.height) * 8)));
+      const dropRow = 7 - dropRowTop;
+
+      if (dropCol !== curr.from.col || dropRow !== curr.from.row) {
+        onQueenMoveRef.current(curr.from, { col: dropCol, row: dropRow });
+      }
+    };
+
+    const handlePointerCancel = () => {
+      document.body.classList.remove('is-dragging-piece');
+      dragStateRef.current = null;
+      setDragState(null);
+    };
+
+    window.addEventListener('pointermove', handlePointerMove);
+    window.addEventListener('pointerup', handlePointerUp);
+    window.addEventListener('pointercancel', handlePointerCancel);
+    return () => {
+      window.removeEventListener('pointermove', handlePointerMove);
+      window.removeEventListener('pointerup', handlePointerUp);
+      window.removeEventListener('pointercancel', handlePointerCancel);
+    };
+  }, [Boolean(dragState)]);
+
+  const hiddenDestKeys = useMemo(() => {
+    const s = new Set<string>();
+    for (const g of glides) {
+      s.add(g.destKey);
+    }
+    return s;
+  }, [glides]);
+
   const handleHoverSquare = (col: number, row: number) => {
     const next = { col, row };
     setHoveredCell(next);
@@ -126,15 +370,65 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
     }
   };
 
+  const handleSquarePointerDown = (
+    e: React.PointerEvent,
+    queen: QueenPos | undefined,
+    col: number,
+    row: number
+  ) => {
+    if (!interactive || !queen || !onQueenMove || e.button !== 0) return;
+    const stableKey =
+      keyedQueens.find((kq) => kq.col === col && kq.row === row)?.stableKey ??
+      `drag-${col}-${row}`;
+    const ds: DragState = {
+      stableKey,
+      from: { col, row },
+      startX: e.clientX,
+      startY: e.clientY,
+      currentX: e.clientX,
+      currentY: e.clientY,
+      active: false,
+    };
+    dragStateRef.current = ds;
+    setDragState(ds);
+  };
+
+  // Compute drag overlay coordinates relative to board box
+  const dragOverlayPos = useMemo(() => {
+    if (!dragState || !dragState.active || !boardRef.current) return null;
+    const rect = boardRef.current.getBoundingClientRect();
+    const sqW = rect.width / 8;
+    const sqH = rect.height / 8;
+    return {
+      left: dragState.currentX - rect.left - sqW / 2,
+      top: dragState.currentY - rect.top - sqH / 2,
+    };
+  }, [dragState]);
+
   // Top-to-bottom: rank 8 (row=7) down to rank 1 (row=0)
   const rowsTopToBottom = [7, 6, 5, 4, 3, 2, 1, 0];
   const colsLeftToRight = [0, 1, 2, 3, 4, 5, 6, 7];
 
   return (
     <div className="w-full select-none" role="region" aria-label={label}>
-      {/* Flush borderless tournament board (#EEEED2 & #769656) */}
+      {/* Flush borderless board (#EEEED2 & #769656 default, or /assets/board_wood.png in Classic Wood) */}
       <div
-        className="relative w-full aspect-square overflow-hidden rounded-md shadow-[0_6px_24px_rgba(38,36,33,0.16)]"
+        ref={boardRef}
+        className={`relative w-full aspect-square overflow-hidden rounded-md ${
+          isWood
+            ? 'shadow-[0_10px_30px_rgba(0,0,0,0.45)]'
+            : 'shadow-[0_6px_24px_rgba(38,36,33,0.16)]'
+        }`}
+        style={
+          isWood
+            ? {
+                backgroundImage: "url('/assets/board_wood.png')",
+                backgroundSize: '100% 100%',
+                backgroundRepeat: 'no-repeat',
+                containerType: 'inline-size',
+              }
+            : undefined
+        }
         onMouseLeave={handleClearHover}
       >
         {/* 8x8 Square Grid */}
@@ -166,11 +460,13 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
               if (hType === 'conflict' || (queen && isConflicting)) {
                 overlayClass = 'bg-[#E1584F]/45 ring-2 ring-inset ring-[#CA4B43]';
               } else if (hType === 'exploring') {
-                overlayClass = 'bg-[#F6F669]/55 ring-2 ring-inset ring-[#BACA2B]';
+                overlayClass = isWood
+                  ? 'bg-[#d8bb8a]/40 ring-2 ring-inset ring-[#d8bb8a]'
+                  : 'bg-[#F6F669]/55 ring-2 ring-inset ring-[#BACA2B]';
               } else if (hType === 'safe' && !queen) {
-                overlayClass = 'bg-[#BACA2B]/40';
+                overlayClass = isWood ? 'bg-[#d8bb8a]/28' : 'bg-[#BACA2B]/40';
               } else if (hType === 'safe' && queen) {
-                overlayClass = 'bg-[#BACA2B]/32';
+                overlayClass = isWood ? 'bg-[#d8bb8a]/22' : 'bg-[#BACA2B]/32';
               } else if (hType === 'explored') {
                 overlayClass = 'bg-[#262421]/18';
               } else if (hType === 'pruned') {
@@ -182,7 +478,9 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
               if (showSafetyHeatmap && queens.length > 0 && !queen && safetyInfo && !hType) {
                 if (safetyInfo.conflictCount === 0) {
                   heatmapOverlayClass = isHovered
-                    ? 'bg-[#5D823D]/42 ring-2 ring-inset ring-[#98C36E]'
+                    ? isWood
+                      ? 'bg-[#5D823D]/42 ring-2 ring-inset ring-[#d8bb8a]'
+                      : 'bg-[#5D823D]/42 ring-2 ring-inset ring-[#98C36E]'
                     : 'bg-[#5D823D]/18';
                 } else if (safetyInfo.conflictCount === 1) {
                   heatmapOverlayClass = isHovered
@@ -198,10 +496,18 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
                     : 'bg-[#CA4B43]/44';
                 }
               } else if (isHovered && !queen) {
-                heatmapOverlayClass = 'ring-2 ring-inset ring-[#98C36E] bg-[#5D823D]/20';
+                heatmapOverlayClass = isWood
+                  ? 'ring-2 ring-inset ring-[#d8bb8a] bg-[#d8bb8a]/20'
+                  : 'ring-2 ring-inset ring-[#98C36E] bg-[#5D823D]/20';
               }
 
-              const coordColor = isDark ? 'text-[#EEEED2]' : 'text-[#769656]';
+              const coordColor = isWood
+                ? isDark
+                  ? 'text-[#d2b483]'
+                  : 'text-[#7e5834]'
+                : isDark
+                ? 'text-[#EEEED2]'
+                : 'text-[#769656]';
 
               const ariaSafety =
                 showSafetyHeatmap && safetyInfo && !queen
@@ -210,11 +516,20 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
                     : `, ${safetyInfo.conflictCount} attacker${safetyInfo.conflictCount === 1 ? '' : 's'}`
                   : '';
 
+              const squareCursor = !interactive
+                ? 'cursor-default'
+                : queen
+                ? dragState?.active
+                  ? 'cursor-grabbing'
+                  : 'cursor-grab active:cursor-grabbing'
+                : 'cursor-pointer';
+
               return (
                 <button
                   key={key}
                   type="button"
                   disabled={!interactive}
+                  onPointerDown={(e) => handleSquarePointerDown(e, queen, col, row)}
                   onMouseEnter={() => {
                     if (showSafetyHeatmap) handleHoverSquare(col, row);
                   }}
@@ -227,7 +542,7 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
                     }
                   }}
                   onClick={() => {
-                    if (!interactive) return;
+                    if (!interactive || suppressClickRef.current) return;
                     if (onSquareClick) onSquareClick(col, row);
                     if (onQueenSelect) {
                       if (queen) {
@@ -243,11 +558,11 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
                   }${isConflicting ? ', in conflict' : ''}${ariaSafety}`}
                   data-board-square="true"
                   className={`relative flex items-center justify-center w-full h-full transition-all duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-                    isDark ? 'bg-[#769656]' : 'bg-[#EEEED2]'
-                  } ${
+                    isWood ? 'bg-transparent' : isDark ? 'bg-[#769656]' : 'bg-[#EEEED2]'
+                  } ${squareCursor} ${
                     interactive
-                      ? 'cursor-pointer hover:brightness-[0.95] active:scale-[0.97] focus-visible:z-20'
-                      : 'cursor-default'
+                      ? 'hover:brightness-[0.96] focus-visible:z-20'
+                      : ''
                   }`}
                 >
                   {/* Algorithm / State Overlay */}
@@ -272,43 +587,58 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
                     />
                   )}
 
-                  {/* Selected Queen Attack Highlight */}
-                  {isAttackedBySelected && (
+                  {/* Selected Queen Attack Indicator (centered dot on empty square, ring on occupied) */}
+                  {isAttackedBySelected && !queen && (
                     <span
-                      className="absolute inset-0 pointer-events-none flex items-center justify-center bg-[#F6F669]/28 transition-opacity duration-200"
+                      className="absolute inset-0 pointer-events-none flex items-center justify-center transition-opacity duration-200"
                       aria-hidden="true"
                     >
-                      {!queen && (
-                        <span className="w-[26%] h-[26%] rounded-full bg-[#262421]/22" />
-                      )}
+                      <span
+                        className={`rounded-full ${isWood ? 'w-[30%] h-[30%]' : 'w-[26%] h-[26%] bg-[#262421]/25'}`}
+                        style={isWood ? { backgroundColor: 'rgba(18, 12, 8, 0.34)' } : undefined}
+                      />
                     </span>
                   )}
 
-                  {/* Selected Queen Highlight */}
-                  {isSelected && (
+                  {isAttackedBySelected && queen && isWood && (
                     <span
-                      className="absolute inset-0 pointer-events-none bg-[#F6F669]/55 transition-opacity duration-200"
+                      className="absolute inset-0 pointer-events-none flex items-center justify-center"
                       aria-hidden="true"
-                    />
+                    >
+                      <span
+                        className="w-[88%] h-[88%] rounded-full"
+                        style={{
+                          boxShadow: 'inset 0 0 0 6px rgba(18, 12, 8, 0.38)',
+                        }}
+                      />
+                    </span>
                   )}
 
-                  {/* Inside-square Rank Coordinates (1-8 on A-file top-left) */}
+                  {/* Inside-square Rank Coordinates (8-1 on A-file top-left) */}
                   {!compact && col === 0 && (
                     <span
-                      className={`absolute top-0.5 left-1 text-[10px] sm:text-[11px] font-bold leading-none pointer-events-none ${coordColor}`}
+                      className={`absolute top-[4%] left-[6%] leading-none pointer-events-none ${
+                        isWood
+                          ? 'wood-coord-text font-semibold'
+                          : 'text-[10px] sm:text-[11px] font-bold top-0.5 left-1'
+                      } ${coordColor}`}
                       aria-hidden="true"
                     >
                       {RANKS[row]}
                     </span>
                   )}
 
-                  {/* Inside-square File Coordinates (A-H on Rank 1 bottom-right) */}
+                  {/* Inside-square File Coordinates (a-h on Rank 1 bottom-right) */}
                   {!compact && row === 0 && (
                     <span
-                      className={`absolute bottom-0.5 right-1 text-[10px] sm:text-[11px] font-bold leading-none pointer-events-none ${coordColor}`}
+                      className={`absolute bottom-[4%] right-[6%] leading-none pointer-events-none ${
+                        isWood
+                          ? 'wood-coord-text font-semibold'
+                          : 'text-[10px] sm:text-[11px] font-bold bottom-0.5 right-1'
+                      } ${coordColor}`}
                       aria-hidden="true"
                     >
-                      {FILES[col]}
+                      {isWood ? FILES[col].toLowerCase() : FILES[col]}
                     </span>
                   )}
 
@@ -327,9 +657,13 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
                             ? isDark
                               ? isHovered
                                 ? 'text-[#F5F5F0]'
+                                : isWood
+                                ? 'text-[#ece8e1]/85'
                                 : 'text-[#EEEED2]/80'
                               : isHovered
                               ? 'text-[#243814]'
+                              : isWood
+                              ? 'text-[#3b2e1a]/80'
                               : 'text-[#3B5723]/75'
                             : safetyInfo.conflictCount === 1
                             ? isDark
@@ -348,9 +682,12 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
                   {/* CSP Domain Indicators */}
                   {showDomainDots && !queen && hType === 'domain-valid' && (
                     <span
-                      className={`w-[26%] h-[26%] rounded-full pointer-events-none transition-transform duration-200 ${
-                        isDark ? 'bg-[#EEEED2]/75' : 'bg-[#5D823D]/70'
+                      className={`rounded-full pointer-events-none transition-transform duration-200 ${
+                        isWood
+                          ? 'w-[30%] h-[30%]'
+                          : `w-[26%] h-[26%] ${isDark ? 'bg-[#EEEED2]/75' : 'bg-[#5D823D]/70'}`
                       }`}
+                      style={isWood ? { backgroundColor: 'rgba(18, 12, 8, 0.34)' } : undefined}
                       aria-hidden="true"
                     />
                   )}
@@ -358,7 +695,13 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
                   {showDomainDots && !queen && hType === 'pruned' && (
                     <span
                       className={`text-xs font-mono font-semibold leading-none pointer-events-none transition-opacity duration-200 ${
-                        isDark ? 'text-[#EEEED2]/45' : 'text-[#6B6963]/65'
+                        isDark
+                          ? isWood
+                            ? 'text-[#ece8e1]/55'
+                            : 'text-[#EEEED2]/45'
+                          : isWood
+                          ? 'text-[#5b3f25]/70'
+                          : 'text-[#6B6963]/65'
                       }`}
                       aria-hidden="true"
                     >
@@ -456,71 +799,121 @@ export const ChessBoard: React.FC<ChessBoardProps> = ({
           </svg>
         )}
 
-        {/* GPU-Composited Gliding Queen Layer */}
+        {/* Piece Layer */}
         <div className="absolute inset-0 pointer-events-none z-20" aria-hidden="true">
-          <AnimatePresence initial={false}>
-            {keyedQueens.map((q) => {
-              const key = `${q.col},${q.row}`;
-              const hType = highlightMap.get(key);
-              const isConflicting = showConflictHighlights && conflictingKeys.has(key);
-              const isSelected =
-                selectedQueen !== null &&
-                selectedQueen.col === q.col &&
-                selectedQueen.row === q.row;
+          {isWood ? (
+            <>
+              {/* Static wood pieces (hidden while destination glide or active drag covers them) */}
+              {keyedQueens.map((q) => {
+                const destKey = `${q.col},${q.row}`;
+                const isDraggedOrigin =
+                  dragState?.active &&
+                  dragState.from.col === q.col &&
+                  dragState.from.row === q.row;
+                const isHidden = hiddenDestKeys.has(destKey) || isDraggedOrigin;
+                const shouldPopIn = popInKeys.has(q.stableKey) && !reducedMotion;
+                const queenVisualState = getQueenVisualState(q);
 
-              let queenVisualState: QueenVisualState = 'default';
-              if (isConflicting || hType === 'conflict') {
-                queenVisualState = 'conflict';
-              } else if (isSelected) {
-                queenVisualState = 'selected';
-              } else if (hType === 'exploring') {
-                queenVisualState = 'exploring';
-              } else if (
-                hType === 'safe' ||
-                (queens.length === 8 && conflictingKeys.size === 0)
-              ) {
-                queenVisualState = 'safe';
-              }
+                return (
+                  <div
+                    key={q.stableKey}
+                    className={`absolute top-0 left-0 w-[12.5%] h-[12.5%] flex items-center justify-center ${
+                      isHidden ? 'opacity-0' : ''
+                    } ${shouldPopIn && !isHidden ? 'wood-queen-pop-in' : ''}`}
+                    style={{
+                      transform: `translate3d(${q.col * 100}%, ${(7 - q.row) * 100}%, 0)`,
+                    }}
+                  >
+                    <QueenPiece state={queenVisualState} sizeClass="w-[88%] h-[88%]" />
+                  </div>
+                );
+              })}
 
-              const isFast = stepDurationMs < 110;
-              const moveSpring = isFast
-                ? { type: 'spring' as const, stiffness: 460, damping: 32, mass: 0.5 }
-                : { type: 'spring' as const, stiffness: 300, damping: 27, mass: 0.65 };
-              const fadeDuration = isFast ? 0.1 : 0.18;
+              {/* Double-rAF Gliding Overlay Pieces */}
+              {glides.map((g) => {
+                const col = g.started ? g.toCol : g.fromCol;
+                const row = g.started ? g.toRow : g.fromRow;
+                return (
+                  <div
+                    key={`glide-${g.id}`}
+                    className="absolute top-0 left-0 w-[12.5%] h-[12.5%] flex items-center justify-center will-change-transform"
+                    style={{
+                      transform: `translate3d(${col * 100}%, ${(7 - row) * 100}%, 0)`,
+                      transition: `transform ${WOOD_GLIDE_MS}ms ${WOOD_EASE}`,
+                    }}
+                  >
+                    <QueenPiece state={g.state} sizeClass="w-[88%] h-[88%]" />
+                  </div>
+                );
+              })}
+            </>
+          ) : (
+            <AnimatePresence initial={false}>
+              {keyedQueens.map((q) => {
+                const isDraggedOrigin =
+                  dragState?.active &&
+                  dragState.from.col === q.col &&
+                  dragState.from.row === q.row;
+                const queenVisualState = getQueenVisualState(q);
 
-              return (
-                <motion.div
-                  key={q.stableKey}
-                  initial={{
-                    x: `${q.col * 100}%`,
-                    y: `${(7 - q.row) * 100}%`,
-                    scale: 0.62,
-                    opacity: 0,
-                  }}
-                  animate={{
-                    x: `${q.col * 100}%`,
-                    y: `${(7 - q.row) * 100}%`,
-                    scale: queenVisualState === 'exploring' ? 1.07 : 1,
-                    opacity: 1,
-                  }}
-                  exit={{
-                    scale: 0.62,
-                    opacity: 0,
-                    transition: { duration: fadeDuration, ease: [0.22, 1, 0.36, 1] },
-                  }}
-                  transition={{
-                    x: moveSpring,
-                    y: moveSpring,
-                    scale: { type: 'spring', stiffness: 400, damping: 26 },
-                    opacity: { duration: fadeDuration },
-                  }}
-                  className="absolute top-0 left-0 w-[12.5%] h-[12.5%] flex items-center justify-center will-change-transform"
-                >
-                  <QueenPiece state={queenVisualState} sizeClass="w-[82%] h-[82%]" />
-                </motion.div>
-              );
-            })}
-          </AnimatePresence>
+                const isFast = stepDurationMs < 110;
+                const moveSpring = isFast
+                  ? { type: 'spring' as const, stiffness: 460, damping: 32, mass: 0.5 }
+                  : { type: 'spring' as const, stiffness: 300, damping: 27, mass: 0.65 };
+                const fadeDuration = isFast ? 0.1 : 0.18;
+
+                return (
+                  <motion.div
+                    key={q.stableKey}
+                    initial={{
+                      x: `${q.col * 100}%`,
+                      y: `${(7 - q.row) * 100}%`,
+                      scale: 0.62,
+                      opacity: 0,
+                    }}
+                    animate={{
+                      x: `${q.col * 100}%`,
+                      y: `${(7 - q.row) * 100}%`,
+                      scale: queenVisualState === 'exploring' ? 1.07 : 1,
+                      opacity: isDraggedOrigin ? 0 : 1,
+                    }}
+                    exit={{
+                      scale: 0.62,
+                      opacity: 0,
+                      transition: { duration: fadeDuration, ease: [0.22, 1, 0.36, 1] },
+                    }}
+                    transition={{
+                      x: moveSpring,
+                      y: moveSpring,
+                      scale: { type: 'spring', stiffness: 400, damping: 26 },
+                      opacity: { duration: fadeDuration },
+                    }}
+                    className="absolute top-0 left-0 w-[12.5%] h-[12.5%] flex items-center justify-center will-change-transform"
+                  >
+                    <QueenPiece state={queenVisualState} sizeClass="w-[88%] h-[88%]" />
+                  </motion.div>
+                );
+              })}
+            </AnimatePresence>
+          )}
+
+          {/* Active Drag Piece Overlay (elevated drop shadow) */}
+          {dragState?.active && dragOverlayPos && (
+            <div
+              className="absolute w-[12.5%] h-[12.5%] flex items-center justify-center z-30 pointer-events-none"
+              style={{
+                left: 0,
+                top: 0,
+                transform: `translate3d(${dragOverlayPos.left}px, ${dragOverlayPos.top}px, 0) scale(1.06)`,
+              }}
+            >
+              <QueenPiece
+                state="selected"
+                dragging={true}
+                sizeClass={isWood ? 'w-[88%] h-[88%]' : 'w-[88%] h-[88%]'}
+              />
+            </div>
+          )}
         </div>
       </div>
     </div>

@@ -133,6 +133,26 @@ export const ProblemSolverView: React.FC<ProblemSolverViewProps> = ({
     }
   };
 
+  const handleQueenMove = (from: QueenPos, to: QueenPos) => {
+    const baseList = trace ? activeQueens : manualQueens;
+    if (trace) {
+      setIsPlaying(false);
+      setTrace(null);
+      setStepIndex(0);
+    }
+    const occupiedTarget = baseList.some((q) => q.col === to.col && q.row === to.row);
+    if (occupiedTarget) {
+      setBoardNotice('Target square already contains a queen.');
+      return;
+    }
+    const next = baseList.map((q) =>
+      q.col === from.col && q.row === from.row ? { col: to.col, row: to.row } : q
+    );
+    setManualQueens(next);
+    setSelectedQueen({ col: to.col, row: to.row });
+    setBoardNotice(null);
+  };
+
   const handleReset = () => {
     setIsPlaying(false);
     setTrace(null);
@@ -331,6 +351,7 @@ export const ProblemSolverView: React.FC<ProblemSolverViewProps> = ({
               selectedQueen={selectedQueen}
               onSquareClick={handleSquareClick}
               onQueenSelect={interactionMode === 'inspect' ? setSelectedQueen : undefined}
+              onQueenMove={handleQueenMove}
               onSquareHover={(info) =>
                 setHoveredCoords(info ? { col: info.col, row: info.row } : null)
               }
